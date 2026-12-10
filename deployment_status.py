@@ -18,7 +18,8 @@ def record(root, name):
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) != {"schema", "revision"}:
         raise ValueError(f"{name} evidence has invalid fields")
-    if data["schema"] != 1 or not isinstance(data["revision"], str) or not SHA.fullmatch(data["revision"]):
+    if (type(data["schema"]) is not int or data["schema"] != 1
+            or not isinstance(data["revision"], str) or not SHA.fullmatch(data["revision"])):
         raise ValueError(f"{name} evidence has invalid schema/revision")
     revision = data["revision"]
     version_file = root / "releases" / revision / "REVISION"
@@ -46,7 +47,12 @@ def status(root):
             "evidence": "verified" if state != "unknown" else "missing"}
 
 
-if __name__ == "__main__":
+def main():
     root = Path(os.environ.get("BASTION_INSTALL_ROOT", "/opt/gway-bastion"))
-    print(json.dumps(status(root), sort_keys=True))
-    sys.exit(0 if status(root)["evidence"] != "invalid" else 2)
+    evidence = status(root)
+    print(json.dumps(evidence, sort_keys=True))
+    return 2 if evidence["evidence"] == "invalid" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
