@@ -40,11 +40,14 @@ Use the installer for new Arthexis checkouts or to check existing ones.
 bin/install-arthexis-git-hook --clone https://github.com/arthexis/gway-bastion.git /path/to/checkout
 bin/install-arthexis-git-hook /path/to/existing-checkout
 bin/install-arthexis-git-hook --check /path/to/checkout
+bin/install-arthexis-git-hook --check-directory /path/to/Repos
 ```
 
 The installer uses Git's configured hook location and preserves an existing
 pre-push hook. Running the installer again checks the existing link. The
 `--check` audit also verifies Git's effective author and committer emails.
+The directory audit checks direct child Arthexis checkouts and linked
+worktrees, ignoring repositories with no Arthexis push remote.
 
 ## Validation
 

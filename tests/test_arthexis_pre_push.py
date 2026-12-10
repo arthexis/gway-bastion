@@ -103,6 +103,17 @@ def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
     assert "kept@example.invalid" not in result.stderr
     git(repo, "config", "user.email", EMAIL)
     run("--check")
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    git(unrelated, "init", "-q")
+    git(unrelated, "remote", "add", "origin", "https://github.com/other/repo.git")
+    commit(repo, EMAIL)
+    linked = tmp_path / "linked"
+    git(repo, "worktree", "add", "-q", "--detach", str(linked))
+    directory_audit = subprocess.check_output(
+        [str(INSTALLER), "--check-directory", str(tmp_path)], env=env, text=True,
+    )
+    assert directory_audit.splitlines() == [f"{repo}: installed", f"{linked}: installed"]
     identity.unlink()
     for invalid in (None, "invalid@example.invalid"):
         if invalid:
