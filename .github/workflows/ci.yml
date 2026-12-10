@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$HOME/.local/bin:$PATH"
-          export BASTION_INSTALL_ROOT="$RUNNER_TEMP/bastion-safe-install"
+          export BASTION_INSTALL_ROOT="$RUNNER_TEMP/bastion safe install"
           bash deploy.sh
           git_sha="$(git rev-parse HEAD)"
           test "$(cat "$BASTION_INSTALL_ROOT/releases/$git_sha/REVISION")" = "$git_sha"
@@ -51,6 +51,9 @@ jobs:
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["state"] == "staged" and d["runtime"] == "not_applicable" and d["staged_revision"] == sys.argv[2]' "$RUNNER_TEMP/bastion-status.json" "$git_sha"
       - name: Reject unsafe destinations
         run: |
-          if BASTION_INSTALL_ROOT=/ bash deploy.sh; then
-            echo "unsafe root was accepted" >&2; exit 1
-          fi
+          ln -s / "$RUNNER_TEMP/bastion-root-alias"
+          for unsafe in / /opt/.. /home/. "$RUNNER_TEMP/bastion-root-alias"; do
+            if BASTION_INSTALL_ROOT="$unsafe" bash deploy.sh; then
+              echo "unsafe root was accepted" >&2; exit 1
+            fi
+          done
