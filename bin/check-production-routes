@@ -51,10 +51,20 @@ check_https() {
     printf 'HTTPS %s  OK (HTTP %s)\n' "$url" "$expected"
 }
 
-check_ssh gelectriic.com gelectriic.com nginx.service || result=1
-check_ssh ocpp-abb-1 customer.gelectriic.com ocpp-csms.service || result=1
-check_https https://remote.arthexis.com/api/v1/health 401 || result=1
-check_https https://customer.gelectriic.com/ 303 https://customer.gelectriic.com/login || result=1
-check_https https://customer.gelectriic.com/login 200 || result=1
-check_https https://customer.gelectriic.com/api/snapshot 403 || result=1
+(
+    check_ssh gelectriic.com gelectriic.com nginx.service || result=1
+    check_https https://remote.arthexis.com/api/v1/health 401 || result=1
+    exit "$result"
+) &
+watchtower_pid=$!
+(
+    check_ssh ocpp-abb-1 customer.gelectriic.com ocpp-csms.service || result=1
+    check_https https://customer.gelectriic.com/ 303 https://customer.gelectriic.com/login || result=1
+    check_https https://customer.gelectriic.com/login 200 || result=1
+    check_https https://customer.gelectriic.com/api/snapshot 403 || result=1
+    exit "$result"
+) &
+customer_pid=$!
+wait "$watchtower_pid" || result=1
+wait "$customer_pid" || result=1
 exit "$result"
