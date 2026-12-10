@@ -92,3 +92,14 @@ def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
     run("--bootstrap")
     assert subprocess.check_output(git_config, env=env, text=True).strip() == "kept@example.invalid"
     run("--check")
+    identity.unlink()
+    for invalid in (None, "invalid@example.invalid"):
+        if invalid:
+            identity.write_text(invalid)
+        result = subprocess.run(
+            [str(INSTALLER), "--check", str(repo)], env=env,
+            text=True, capture_output=True,
+        )
+        assert result.returncode == 1
+        assert "identity is missing or invalid" in result.stderr
+        assert "invalid@example.invalid" not in result.stderr
