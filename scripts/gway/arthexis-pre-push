@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Require the operator's GitHub noreply identity on outgoing commits."""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ARTHEXIS_REMOTE = re.compile(
+    r"^(?:(?:https?|ssh|git)://(?:[^/@]+@)?github\.com(?::\d+)?/"
+    r"|(?:[^/@:]+@)?github\.com:)arthexis/[^/]+/?$",
+    re.IGNORECASE,
+)
+ZERO = {"0" * 40, "0" * 64}
+
+
+def git(*args, input_text=None, timeout=None):
+    return subprocess.run(
+        ["git", *args], check=True, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, input=input_text, timeout=timeout,
+    ).stdout
+
+
+def known_commits(tips):
+    if not tips:
+        return set()
+    objects = git(
+        "cat-file", "--batch-check=%(objectname) %(objecttype)",
+        input_text="".join(f"{oid}^{{}}\n" for oid in sorted(tips)),
+    )
+    return {oid for oid, object_type in map(str.split, objects.splitlines())
+            if object_type == "commit"}
+
+
+def mismatched_commits(revisions, exclusions, expected):
+    revision_input = [*sorted(revisions), *(f"^{oid}" for oid in sorted(exclusions))]
+    commits = git(
+        "log", "--format=%H%x00%ae%x00%ce", "--stdin",
+        input_text="\n".join(revision_input) + "\n",
+    )
+    rejected = {}
+    for line in commits.splitlines():
+        oid, author, committer = line.split("\0")
+        fields = [
+            label for label, email in (("author", author), ("committer", committer))
+            if email.casefold() != expected.casefold()
+        ]
+        if fields:
+            rejected[oid] = ", ".join(fields)
+    return rejected
+
+
+def main():
+    _, url = sys.argv[1:]
+    if not ARTHEXIS_REMOTE.fullmatch(url):
+        return 0
+
+    expected = Path(__file__).resolve().with_name("expected-email").read_text().strip()
+    if not re.fullmatch(r"\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com", expected):
+        raise ValueError("invalid expected identity")
+
+    revisions = set()
+    old_tips = set()
+    has_new_ref = False
+    for update in sys.stdin:
+        _, local_oid, _, remote_oid = update.split()
+        if remote_oid not in ZERO:
+            old_tips.add(remote_oid)
+        if local_oid in ZERO:
+            continue
+        # Tags can also point to trees or blobs, which contain no commit identity.
+        object_type = git("cat-file", "-t", f"{local_oid}^{{}}").strip()
+        if object_type != "commit":
+            continue
+        revisions.add(f"{local_oid}^{{commit}}")
+        has_new_ref |= remote_oid in ZERO
+    if not revisions:
+        return 0
+
+    if not has_new_ref:
+        # Git already supplied the destination tips for these updates. If
+        # every candidate has the right identity, no second connection is needed.
+        if not mismatched_commits(revisions, known_commits(old_tips), expected):
+            return 0
+
+    # New refs and mismatches need the destination's other branches and tags.
+    # Local tracking refs may be stale or belong to a different fetch URL.
+    refs = git("ls-remote", "--heads", "--tags", "--", url, timeout=15)
+    live_tips = {line.split("\t", 1)[0] for line in refs.splitlines()}
+    rejected = mismatched_commits(revisions, known_commits(old_tips | live_tips), expected)
+
+    for oid, fields in rejected.items():
+        print(f"{oid[:12]}: {fields} email differs from GitHub noreply.", file=sys.stderr)
+    if rejected:
+        print("Push stopped. Check the listed commits before pushing again.", file=sys.stderr)
+    return bool(rejected)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        sys.exit("Unable to verify outgoing Git identities.")

@@ -4,6 +4,7 @@ import argparse
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ARTHEXIS_REMOTE = re.compile(
@@ -12,13 +13,61 @@ ARTHEXIS_REMOTE = re.compile(
     re.IGNORECASE,
 )
 SHARED_HOOK = Path.home() / ".config/git/arthexis/pre-push"
+IDENTITY = SHARED_HOOK.with_name("expected-email")
+
+
+def validate_email(value):
+    email = value.strip()
+    if not re.fullmatch(r"\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com", email):
+        raise ValueError("expected a GitHub noreply email")
+    return email
+
+
+def write_atomically(path, content, mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        staged = Path(temporary.name)
+        try:
+            temporary.write(content)
+            temporary.close()
+            staged.chmod(mode)
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def bootstrap():
+    source = Path(__file__).resolve().parents[1] / "scripts/gway/arthexis-pre-push"
+    payload = source.read_bytes()
+    if IDENTITY.exists():
+        email = validate_email(IDENTITY.read_text())
+    else:
+        email = validate_email(subprocess.check_output(
+            ["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'],
+            text=True,
+        ))
+    SHARED_HOOK.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not IDENTITY.exists():
+        write_atomically(IDENTITY, (email + "\n").encode(), 0o600)
+    write_atomically(SHARED_HOOK, payload, 0o755)
+
+    configured = subprocess.run(
+        ["git", "config", "--global", "--get", "user.email"],
+        capture_output=True, text=True,
+    )
+    if configured.returncode == 1 and not configured.stderr:
+        subprocess.run(["git", "config", "--global", "user.email", email], check=True)
+    elif configured.returncode != 0:
+        configured.check_returncode()
+    elif configured.stdout.strip().casefold() != email.casefold():
+        print("Git has a different global email. Set the noreply email in Arthexis checkouts.",
+              file=sys.stderr)
 
 
 def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
 
 
-def ensure_hook(repo, check_only):
+def ensure_hook(repo, check_only, expected):
     remotes = git(repo, "remote").splitlines()
     if not any(
         ARTHEXIS_REMOTE.fullmatch(url)
@@ -30,6 +79,18 @@ def ensure_hook(repo, check_only):
 
     hook = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks")) / "pre-push"
     if hook.is_symlink() and hook.resolve() == SHARED_HOOK.resolve():
+        if check_only:
+            mismatched = []
+            for role in ("author", "committer"):
+                identity = git(repo, "var", f"GIT_{role.upper()}_IDENT")
+                match = re.search(r"<([^<>]*)> \d+ [+-]\d{4}$", identity)
+                if not match or match[1].casefold() != expected.casefold():
+                    mismatched.append(role)
+            if mismatched:
+                roles = " and ".join(mismatched)
+                print(f"{repo}: Git {roles} email differs from the configured noreply identity.",
+                      file=sys.stderr)
+                return False
         print(f"{repo}: installed")
         return True
     if hook.exists() or hook.is_symlink():
@@ -50,13 +111,23 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="audit without installing")
     mode.add_argument("--clone", nargs=2, metavar=("URL", "DIRECTORY"))
+    mode.add_argument("--bootstrap", action="store_true", help="install the shared hook from this checkout")
     parser.add_argument("repositories", nargs="*", type=Path)
     args = parser.parse_args()
 
     if args.clone and args.repositories:
         parser.error("--clone accepts only a URL and destination directory")
+    if args.bootstrap:
+        try:
+            bootstrap()
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            parser.exit(1, "Unable to bootstrap the shared hook. Run from the Bastion checkout with authenticated gh.\n")
     if not SHARED_HOOK.is_file() or not SHARED_HOOK.stat().st_mode & 0o111:
         parser.error(f"the shared executable hook is missing at {SHARED_HOOK}")
+    try:
+        expected = validate_email(IDENTITY.read_text())
+    except (OSError, ValueError):
+        parser.exit(1, "The shared hook's GitHub noreply identity is missing or invalid.\n")
 
     repositories = args.repositories or [Path.cwd()]
     if args.clone:
@@ -69,7 +140,7 @@ def main():
     complete = True
     for repo in repositories:
         try:
-            if not ensure_hook(repo, args.check):
+            if not ensure_hook(repo, args.check, expected):
                 complete = False
         except (OSError, subprocess.CalledProcessError) as error:
             print(f"{repo}: unable to check or install the hook ({type(error).__name__})",
