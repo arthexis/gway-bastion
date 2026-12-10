@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly SELF_NAME="$(basename "$0")"
+readonly SELF_NAME="${0##*/}"
 readonly OWNER_USER="arthe"
 readonly OWNER_HOME="/home/$OWNER_USER"
 readonly ENC_KEY="$OWNER_HOME/.ssh/jump-outbound.enc"
@@ -584,14 +584,10 @@ status_cmd() {
     fi
     note "agent cache socket: $agent_state ($AGENT_SOCK)"
 
-    if SSH_AUTH_SOCK="$AGENT_SOCK" ssh-add -l >/tmp/usb-ssh-status.agent 2>/dev/null; then
-        loaded_key="$(cat /tmp/usb-ssh-status.agent)"
-    elif sudo -u "$OWNER_USER" env SSH_AUTH_SOCK="$AGENT_SOCK" ssh-add -l >/tmp/usb-ssh-status.agent 2>/dev/null; then
-        loaded_key="$(cat /tmp/usb-ssh-status.agent)"
-    else
+    if ! loaded_key="$(SSH_AUTH_SOCK="$AGENT_SOCK" ssh-add -l 2>/dev/null)" &&
+        ! loaded_key="$(sudo -u "$OWNER_USER" env SSH_AUTH_SOCK="$AGENT_SOCK" ssh-add -l 2>/dev/null)"; then
         loaded_key="no keys loaded or agent inaccessible"
     fi
-    rm -f /tmp/usb-ssh-status.agent
     note "cached agent keys: $loaded_key"
 
     for iface in wlan0 wlan1 eth0; do
