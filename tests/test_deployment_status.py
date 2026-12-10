@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from deployment_status import status
+from deployment_status import main, status
 
 SHA = "a" * 40
 OTHER = "b" * 40
@@ -62,3 +62,20 @@ def test_symlink_evidence_rejected(tmp_path):
     (tmp_path / "deployment").mkdir()
     (tmp_path / "deployment" / "staged.json").symlink_to(tmp_path / "elsewhere")
     assert status(tmp_path)["evidence"] == "invalid"
+
+
+def test_boolean_schema_is_rejected(tmp_path):
+    stage_release(tmp_path, SHA)
+    write(tmp_path, "staged", SHA)
+    (tmp_path / "deployment" / "staged.json").write_text(
+        json.dumps({"schema": True, "revision": SHA})
+    )
+    assert status(tmp_path)["evidence"] == "invalid"
+
+
+def test_cli_exit_matches_the_single_printed_observation(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BASTION_INSTALL_ROOT", str(tmp_path))
+    with patch("deployment_status.status", side_effect=[{"evidence": "invalid"}, {"evidence": "verified"}]) as sample:
+        assert main() == 2
+    sample.assert_called_once_with(tmp_path)
+    assert json.loads(capsys.readouterr().out)["evidence"] == "invalid"
