@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Read-only SSH and public HTTPS checks from an operator workstation.
+set -uo pipefail
+
+if [[ $# -ne 0 ]]; then
+    printf 'Usage: %s\n' "${0##*/}" >&2
+    [[ $# -eq 1 && ( $1 == -h || $1 == --help ) ]]
+    exit $?
+fi
+
+result=0
+
+check_ssh() {
+    local target=$1 destination=$2 service=$3 resolved output
+    resolved=$(ssh -G "$target" 2>/dev/null | awk '$1 == "hostname" { print $2 }')
+    if [[ $resolved != "$destination" ]]; then
+        printf 'SSH %s  FAIL (unexpected destination)\n' "$target" >&2
+        return 1
+    fi
+    if ! output=$(timeout 15s ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UpdateHostKeys=no -o ConnectTimeout=6 -- "$target" \
+            "hostname -s && systemctl is-active $service"); then
+        printf 'SSH %s  FAIL (%s could not be verified)\n' "$target" "$service" >&2
+        return 1
+    fi
+    printf 'SSH %s  OK (%s on %s)\n' "$target" "$service" "${output%%$'\n'*}"
+}
+
+check_https() {
+    local url=$1 expected=$2 redirect=${3:-} output
+    if ! output=$(curl -q -sS --connect-timeout 5 --max-time 12 --output /dev/null \
+            --write-out '%{http_code} %{redirect_url}' -- "$url"); then
+        printf 'HTTPS %s  FAIL (request failed)\n' "$url" >&2
+        return 1
+    fi
+    if [[ ${output%% *} != "$expected" || ( -n $redirect && ${output#* } != "$redirect" ) ]]; then
+        printf 'HTTPS %s  FAIL (HTTP %s, expected %s and any configured redirect)\n' \
+            "$url" "${output%% *}" "$expected" >&2
+        return 1
+    fi
+    printf 'HTTPS %s  OK (HTTP %s)\n' "$url" "$expected"
+}
+
+check_ssh gelectriic.com gelectriic.com nginx.service || result=1
+check_ssh ocpp-abb-1 customer.gelectriic.com ocpp-csms.service || result=1
+check_https https://remote.arthexis.com/api/v1/health 401 || result=1
+check_https https://customer.gelectriic.com/ 303 https://customer.gelectriic.com/login || result=1
+check_https https://customer.gelectriic.com/login 200 || result=1
+check_https https://customer.gelectriic.com/api/snapshot 403 || result=1
+exit "$result"
