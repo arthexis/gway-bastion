@@ -45,6 +45,18 @@ def bootstrap():
         write_atomically(IDENTITY, (email + "\n").encode(), 0o600)
     write_atomically(SHARED_HOOK, payload, 0o755)
 
+    configured = subprocess.run(
+        ["git", "config", "--global", "--get", "user.email"],
+        capture_output=True, text=True,
+    )
+    if configured.returncode == 1 and not configured.stderr:
+        subprocess.run(["git", "config", "--global", "user.email", email], check=True)
+    elif configured.returncode != 0:
+        configured.check_returncode()
+    elif configured.stdout.strip().casefold() != email.casefold():
+        print("Git has a different global email. Set the noreply email in Arthexis checkouts.",
+              file=sys.stderr)
+
 
 def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()

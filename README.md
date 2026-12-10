@@ -30,8 +30,9 @@ that as a later import only if the source is found and can be redacted.
 On an operator workstation, run `bin/install-arthexis-git-hook --bootstrap`
 from this checkout to install the versioned hook and enable it here. On first
 setup, the installer uses the authenticated `gh` account to derive its GitHub
-noreply address. An existing configured identity is reused. The shared hook
-lives at `~/.config/git/arthexis/pre-push`.
+noreply address. An existing configured identity is reused. Bootstrap sets
+Git's global email if it is unset and preserves an existing global email.
+The shared hook lives at `~/.config/git/arthexis/pre-push`.
 
 Use the installer for new Arthexis checkouts or to check existing ones.
 

@@ -85,6 +85,10 @@ def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
     assert identity.read_text().strip() == EMAIL
     assert identity.stat().st_mode & 0o777 == 0o600
     assert (repo / ".git/hooks/pre-push").resolve() == shared
+    git_config = ["git", "config", "--global", "user.email"]
+    assert subprocess.check_output(git_config, env=env, text=True).strip() == EMAIL
+    subprocess.run([*git_config, "kept@example.invalid"], env=env, check=True)
     gh.unlink()
     run("--bootstrap")
+    assert subprocess.check_output(git_config, env=env, text=True).strip() == "kept@example.invalid"
     run("--check")
