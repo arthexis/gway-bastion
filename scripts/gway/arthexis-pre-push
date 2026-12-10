@@ -20,11 +20,7 @@ def git(*args, input_text=None, timeout=None):
     ).stdout
 
 
-def destination_commits(url, old_tips):
-    # Compare against the push URL. Tracking refs can lag or point at a
-    # different repository when fetch and push URLs differ.
-    refs = git("ls-remote", "--heads", "--tags", "--", url, timeout=15)
-    tips = old_tips | {line.split("\t", 1)[0] for line in refs.splitlines()}
+def known_commits(tips):
     if not tips:
         return set()
     objects = git(
@@ -35,32 +31,7 @@ def destination_commits(url, old_tips):
             if object_type == "commit"}
 
 
-def main():
-    _, url = sys.argv[1:]
-    if not ARTHEXIS_REMOTE.fullmatch(url):
-        return 0
-
-    expected = Path(__file__).resolve().with_name("expected-email").read_text().strip()
-    if not re.fullmatch(r"\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com", expected):
-        raise ValueError("invalid expected identity")
-
-    revisions = set()
-    old_tips = set()
-    for update in sys.stdin:
-        _, local_oid, _, remote_oid = update.split()
-        if remote_oid not in ZERO:
-            old_tips.add(remote_oid)
-        if local_oid in ZERO:
-            continue
-        # Tags can also point to trees or blobs, which contain no commit identity.
-        object_type = git("cat-file", "-t", f"{local_oid}^{{}}").strip()
-        if object_type != "commit":
-            continue
-        revisions.add(f"{local_oid}^{{commit}}")
-    if not revisions:
-        return 0
-
-    exclusions = destination_commits(url, old_tips)
+def mismatched_commits(revisions, exclusions, expected):
     revision_input = [*sorted(revisions), *(f"^{oid}" for oid in sorted(exclusions))]
     commits = git(
         "log", "--format=%H%x00%ae%x00%ce", "--stdin",
@@ -75,6 +46,47 @@ def main():
         ]
         if fields:
             rejected[oid] = ", ".join(fields)
+    return rejected
+
+
+def main():
+    _, url = sys.argv[1:]
+    if not ARTHEXIS_REMOTE.fullmatch(url):
+        return 0
+
+    expected = Path(__file__).resolve().with_name("expected-email").read_text().strip()
+    if not re.fullmatch(r"\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com", expected):
+        raise ValueError("invalid expected identity")
+
+    revisions = set()
+    old_tips = set()
+    has_new_ref = False
+    for update in sys.stdin:
+        _, local_oid, _, remote_oid = update.split()
+        if remote_oid not in ZERO:
+            old_tips.add(remote_oid)
+        if local_oid in ZERO:
+            continue
+        # Tags can also point to trees or blobs, which contain no commit identity.
+        object_type = git("cat-file", "-t", f"{local_oid}^{{}}").strip()
+        if object_type != "commit":
+            continue
+        revisions.add(f"{local_oid}^{{commit}}")
+        has_new_ref |= remote_oid in ZERO
+    if not revisions:
+        return 0
+
+    if not has_new_ref:
+        # Git already supplied the destination tips for these updates. If
+        # every candidate has the right identity, no second connection is needed.
+        if not mismatched_commits(revisions, known_commits(old_tips), expected):
+            return 0
+
+    # New refs and mismatches need the destination's other branches and tags.
+    # Local tracking refs may be stale or belong to a different fetch URL.
+    refs = git("ls-remote", "--heads", "--tags", "--", url, timeout=15)
+    live_tips = {line.split("\t", 1)[0] for line in refs.splitlines()}
+    rejected = mismatched_commits(revisions, known_commits(old_tips | live_tips), expected)
 
     for oid, fields in rejected.items():
         print(f"{oid[:12]}: {fields} email differs from GitHub noreply.", file=sys.stderr)

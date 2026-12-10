@@ -61,6 +61,10 @@ def test_hook_excludes_live_remote_history_and_blocks_new_mismatch(tmp_path):
     git(repo, "-c", f"user.email={EMAIL}", "tag", "-am", "published", "published", bad)
     git(repo, "push", "-q", str(bare), "refs/tags/published")
     check(bad, base, 0)
+    git(repo, "config", "--unset", f"url.{bare}.insteadOf")
+    git(repo, "config", f"url.{tmp_path / 'unreachable'}.insteadOf", URL)
+    check(good, collaborator, 0)
+    check(bad, collaborator, 1)
 
 
 def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
