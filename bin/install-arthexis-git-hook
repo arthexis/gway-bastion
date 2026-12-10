@@ -67,16 +67,16 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
 
 
-def ensure_hook(repo, check_only, expected):
+def has_arthexis_remote(repo):
     remotes = git(repo, "remote").splitlines()
-    if not any(
+    return any(
         ARTHEXIS_REMOTE.fullmatch(url)
         for remote in remotes
         for url in git(repo, "remote", "get-url", "--push", "--all", remote).splitlines()
-    ):
-        print(f"{repo}: no arthexis push remote", file=sys.stderr)
-        return False
+    )
 
+
+def ensure_hook(repo, check_only, expected):
     hook = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks")) / "pre-push"
     if hook.is_symlink() and hook.resolve() == SHARED_HOOK.resolve():
         if check_only:
@@ -110,6 +110,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="audit without installing")
+    mode.add_argument("--check-directory", type=Path, metavar="DIRECTORY",
+                      help="audit Arthexis checkouts directly under this directory")
     mode.add_argument("--clone", nargs=2, metavar=("URL", "DIRECTORY"))
     mode.add_argument("--bootstrap", action="store_true", help="install the shared hook from this checkout")
     parser.add_argument("repositories", nargs="*", type=Path)
@@ -117,6 +119,8 @@ def main():
 
     if args.clone and args.repositories:
         parser.error("--clone accepts only a URL and destination directory")
+    if args.check_directory and args.repositories:
+        parser.error("--check-directory accepts only the parent directory")
     if args.bootstrap:
         try:
             bootstrap()
@@ -130,6 +134,12 @@ def main():
         parser.exit(1, "The shared hook's GitHub noreply identity is missing or invalid.\n")
 
     repositories = args.repositories or [Path.cwd()]
+    if args.check_directory:
+        try:
+            repositories = sorted(path for path in args.check_directory.iterdir()
+                                  if (path / ".git").exists())
+        except OSError:
+            parser.exit(1, "Unable to list the checkout directory.\n")
     if args.clone:
         url, directory = args.clone
         if not ARTHEXIS_REMOTE.fullmatch(url):
@@ -138,14 +148,23 @@ def main():
         repositories = [Path(directory)]
 
     complete = True
+    matched = 0
     for repo in repositories:
         try:
-            if not ensure_hook(repo, args.check, expected):
+            if not has_arthexis_remote(repo):
+                if not args.check_directory:
+                    print(f"{repo}: no arthexis push remote", file=sys.stderr)
+                    complete = False
+                continue
+            matched += 1
+            if not ensure_hook(repo, args.check or args.check_directory is not None, expected):
                 complete = False
         except (OSError, subprocess.CalledProcessError) as error:
             print(f"{repo}: unable to check or install the hook ({type(error).__name__})",
                   file=sys.stderr)
             complete = False
+    if args.check_directory and matched == 0 and complete:
+        parser.exit(1, "No Arthexis checkouts found in the directory.\n")
     return 0 if complete else 1
 
 
