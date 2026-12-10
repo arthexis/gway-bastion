@@ -12,6 +12,8 @@ staged together under the same release root.
 
 Set `BASTION_INSTALL_ROOT` to an isolated absolute path for CI/tests. The default
 production location requires noninteractive privilege escalation through Ansible.
+The staging command resolves the destination before applying its protected-path
+checks. An isolated path may contain spaces.
 A repeat invocation stages the same committed bytes idempotently. Deployment
 extracts the playbook and payload from the Git revision in `REVISION`, so
 local modifications to the playbook or payload cannot enter that release.
