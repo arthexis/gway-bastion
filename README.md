@@ -51,8 +51,10 @@ worktrees, ignoring repositories with no Arthexis push remote.
 
 ## Validation
 
+CI runs Bash syntax and warning-level ShellCheck checks on the staged shell
+scripts and deployment entry point. Run the repository tests locally with:
+
 ```bash
-bash -n scripts/gway/bastion-key-present scripts/gway/bastion-require scripts/gway/bastion-usb-refresh bin/gh bin/usb-unlock-on bin/usb-unlock-off
 PYTHONPATH=. python3 -m pytest tests
 ```
 

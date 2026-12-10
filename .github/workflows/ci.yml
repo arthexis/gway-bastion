@@ -13,15 +13,20 @@ jobs:
           persist-credentials: false
       - name: Install Ansible
         run: python3 -m pip install --user 'ansible-core>=2.16,<2.20' pytest
-      - name: Verify shell syntax
+      - name: Verify staged shell scripts
         run: |
-          for script in deploy.sh scripts/gway/bastion-key-present scripts/gway/bastion-require \
-              scripts/gway/bastion-usb-refresh bin/usb-unlock-on bin/usb-unlock-off \
-              bin/usb-ssh bin/check-production-routes; do
+          scripts=(
+            deploy.sh
+            scripts/gway/bastion-key-present scripts/gway/bastion-require
+            scripts/gway/bastion-remote-auth scripts/gway/bastion-ssh-session-sound
+            scripts/gway/bastion-token-repo
+            scripts/gway/bastion-usb-refresh bin/usb-unlock-on bin/usb-unlock-off
+            bin/usb-ssh bin/check-production-routes
+          )
+          for script in "${scripts[@]}"; do
             bash -n "$script"
           done
-      - name: Check production SSH shell scripts
-        run: shellcheck --severity=warning bin/usb-ssh bin/check-production-routes
+          shellcheck --severity=warning "${scripts[@]}"
       - name: Run source tests
         run: python3 -m pytest -q tests
       - name: Stage twice in isolated path and compare

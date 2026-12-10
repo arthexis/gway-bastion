@@ -28,8 +28,8 @@ clear_agent() {
 }
 
 wait_for_agent() {
-    local i
-    for i in $(seq 1 20); do
+    local attempt
+    for ((attempt = 0; attempt < 20; attempt++)); do
         if [[ -S "$AGENT_SOCK" ]]; then
             return 0
         fi
