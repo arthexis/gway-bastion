@@ -8,7 +8,7 @@ SHA = "a" * 40
 OTHER = "b" * 40
 
 
-def setup(tmp_path, revision):
+def stage_release(tmp_path, revision):
     folder = tmp_path / "releases" / revision
     folder.mkdir(parents=True)
     (folder / "REVISION").write_text(revision + "\n")
@@ -27,7 +27,7 @@ def test_missing(tmp_path):
 
 
 def test_staged_is_not_active(tmp_path):
-    setup(tmp_path, SHA)
+    stage_release(tmp_path, SHA)
     write(tmp_path, "staged", SHA)
     result = status(tmp_path)
     assert result["state"] == "staged"
@@ -36,8 +36,8 @@ def test_staged_is_not_active(tmp_path):
 
 
 def test_activated(tmp_path):
-    setup(tmp_path, SHA)
-    setup(tmp_path, OTHER)
+    stage_release(tmp_path, SHA)
+    stage_release(tmp_path, OTHER)
     write(tmp_path, "staged", OTHER)
     write(tmp_path, "activated", SHA)
     result = status(tmp_path)
