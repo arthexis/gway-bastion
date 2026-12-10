@@ -23,6 +23,21 @@ The dead-man/recording-retention feature was a candidate for this split, but no
 current source or installed unit was present on this host during the split. Keep
 that as a later import only if the source is found and can be redacted.
 
+## Local Git identity hook
+
+On an operator workstation with the shared identity hook at
+`~/.config/git/arthexis/pre-push`, use the installer for new Arthexis checkouts
+or to check existing ones.
+
+```bash
+bin/install-arthexis-git-hook --clone https://github.com/arthexis/gway-bastion.git /path/to/checkout
+bin/install-arthexis-git-hook /path/to/existing-checkout
+bin/install-arthexis-git-hook --check /path/to/checkout
+```
+
+The installer uses Git's configured hook location and preserves an existing
+pre-push hook. Running the installer again checks the existing link.
+
 ## Validation
 
 ```bash
