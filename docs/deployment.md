@@ -6,6 +6,10 @@ activate** Bastion: it does not replace /usr/local commands, edit systemd or
 udev rules, touch USB media, keys, tokens or SSH agents, or restart anything.
 It also does not install PAM templates or modify SSH login behavior.
 
+The staged release includes `usb-ssh`, `check-production-routes`, and
+`install-arthexis-git-hook`. The installer and its shared pre-push hook are
+staged together under the same release root.
+
 Set `BASTION_INSTALL_ROOT` to an isolated absolute path for CI/tests. The default
 production location requires noninteractive privilege escalation through Ansible.
 A repeat invocation stages the same source bytes idempotently. The `REVISION`
