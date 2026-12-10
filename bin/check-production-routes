@@ -11,19 +11,29 @@ fi
 result=0
 
 check_ssh() {
-    local target=$1 destination=$2 service=$3 resolved output
+    local target=$1 destination=$2 service=$3 resolved output attempt status
     resolved=$(ssh -G "$target" 2>/dev/null | awk '$1 == "hostname" { print $2 }')
     if [[ $resolved != "$destination" ]]; then
         printf 'SSH %s  FAIL (unexpected destination)\n' "$target" >&2
         return 1
     fi
-    if ! output=$(timeout 15s ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    for attempt in 1 2; do
+        if output=$(timeout 15s ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UpdateHostKeys=no -o ConnectTimeout=6 -- "$target" \
             "hostname -s && systemctl is-active $service"); then
-        printf 'SSH %s  FAIL (%s could not be verified)\n' "$target" "$service" >&2
-        return 1
-    fi
-    printf 'SSH %s  OK (%s on %s)\n' "$target" "$service" "${output%%$'\n'*}"
+            printf 'SSH %s  OK (%s on %s)\n' "$target" "$service" "${output%%$'\n'*}"
+            return 0
+        else
+            status=$?
+        fi
+        if (( attempt == 2 || (status != 255 && status != 124) )); then
+            break
+        fi
+        printf 'SSH %s  retrying after connection failure\n' "$target" >&2
+        sleep 2
+    done
+    printf 'SSH %s  FAIL (%s could not be verified)\n' "$target" "$service" >&2
+    return 1
 }
 
 check_https() {

@@ -27,3 +27,5 @@ both SSH destinations and the selected services, then verifies the public
 Watchtower authentication response and customer Reports login redirect and
 snapshot access control. It uses strict SSH host-key checking, discards HTTP
 response bodies, and exits with a failure status if any check fails.
+It retries an SSH connection failure once after a short delay. An inactive
+service is reported immediately.
