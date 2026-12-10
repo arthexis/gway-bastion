@@ -67,6 +67,7 @@ def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
     repo = tmp_path / "checkout"
     repo.mkdir()
     git(repo, "init", "-q")
+    git(repo, "config", "user.name", "Hook test")
     git(repo, "remote", "add", "origin", URL)
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -91,6 +92,12 @@ def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
     gh.unlink()
     run("--bootstrap")
     assert subprocess.check_output(git_config, env=env, text=True).strip() == "kept@example.invalid"
+    result = subprocess.run([str(INSTALLER), "--check", str(repo)], env=env,
+                            text=True, capture_output=True)
+    assert result.returncode == 1
+    assert "author and committer email differs" in result.stderr
+    assert "kept@example.invalid" not in result.stderr
+    git(repo, "config", "user.email", EMAIL)
     run("--check")
     identity.unlink()
     for invalid in (None, "invalid@example.invalid"):

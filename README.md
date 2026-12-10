@@ -43,7 +43,8 @@ bin/install-arthexis-git-hook --check /path/to/checkout
 ```
 
 The installer uses Git's configured hook location and preserves an existing
-pre-push hook. Running the installer again checks the existing link.
+pre-push hook. Running the installer again checks the existing link. The
+`--check` audit also verifies Git's effective author and committer emails.
 
 ## Validation
 

@@ -67,7 +67,7 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
 
 
-def ensure_hook(repo, check_only):
+def ensure_hook(repo, check_only, expected):
     remotes = git(repo, "remote").splitlines()
     if not any(
         ARTHEXIS_REMOTE.fullmatch(url)
@@ -79,6 +79,18 @@ def ensure_hook(repo, check_only):
 
     hook = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks")) / "pre-push"
     if hook.is_symlink() and hook.resolve() == SHARED_HOOK.resolve():
+        if check_only:
+            mismatched = []
+            for role in ("author", "committer"):
+                identity = git(repo, "var", f"GIT_{role.upper()}_IDENT")
+                match = re.search(r"<([^<>]*)> \d+ [+-]\d{4}$", identity)
+                if not match or match[1].casefold() != expected.casefold():
+                    mismatched.append(role)
+            if mismatched:
+                roles = " and ".join(mismatched)
+                print(f"{repo}: Git {roles} email differs from the configured noreply identity.",
+                      file=sys.stderr)
+                return False
         print(f"{repo}: installed")
         return True
     if hook.exists() or hook.is_symlink():
@@ -113,7 +125,7 @@ def main():
     if not SHARED_HOOK.is_file() or not SHARED_HOOK.stat().st_mode & 0o111:
         parser.error(f"the shared executable hook is missing at {SHARED_HOOK}")
     try:
-        validate_email(IDENTITY.read_text())
+        expected = validate_email(IDENTITY.read_text())
     except (OSError, ValueError):
         parser.exit(1, "The shared hook's GitHub noreply identity is missing or invalid.\n")
 
@@ -128,7 +140,7 @@ def main():
     complete = True
     for repo in repositories:
         try:
-            if not ensure_hook(repo, args.check):
+            if not ensure_hook(repo, args.check, expected):
                 complete = False
         except (OSError, subprocess.CalledProcessError) as error:
             print(f"{repo}: unable to check or install the hook ({type(error).__name__})",
