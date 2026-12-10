@@ -17,6 +17,8 @@ than this Pi, enforce repository publication policy.
   never installed or activated by `deploy.sh`.
 - `config/udev/rules.d/`: redacted bastion USB refresh rule.
 - `docs/`: operations notes and man pages.
+  See [production SSH routing](docs/production-ssh-routing.md) for Watchtower
+  and the customer charger server.
 - `tests/`: syntax and redaction checks.
 
 The dead-man/recording-retention feature was a candidate for this split, but no
