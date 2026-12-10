@@ -19,3 +19,11 @@ customer charger server, the Bastion fallback is
 
 Use Agent Ops or GWAY Remote when the task explicitly calls for that interface
 or concerns how the interface itself works.
+
+## Read-only smoke check
+
+Run `bin/check-production-routes` from the operator workstation. It checks
+both SSH destinations and the selected services, then verifies the public
+Watchtower authentication response and customer Reports login redirect and
+snapshot access control. It uses strict SSH host-key checking, discards HTTP
+response bodies, and exits with a failure status if any check fails.
