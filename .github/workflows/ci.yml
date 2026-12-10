@@ -38,7 +38,10 @@ jobs:
             cmp "$command" "$staged"
           done
           initial="$(find "$BASTION_INSTALL_ROOT" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+          printf '\n# Uncommitted checkout edit must not enter the staged release.\n' >> bin/check-production-routes
+          printf '\ninvalid yaml: [\n' >> ansible/install.yml
           bash deploy.sh
+          git restore --worktree -- bin/check-production-routes ansible/install.yml
           repeated="$(find "$BASTION_INSTALL_ROOT" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
           test "$initial" = "$repeated"
           test ! -e "$BASTION_INSTALL_ROOT/current"
