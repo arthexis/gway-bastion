@@ -114,6 +114,16 @@ def test_bootstrap_installs_versioned_hook_and_preserves_identity(tmp_path):
         [str(INSTALLER), "--check-directory", str(tmp_path)], env=env, text=True,
     )
     assert directory_audit.splitlines() == [f"{repo}: installed", f"{linked}: installed"]
+    git(repo, "config", "extensions.worktreeConfig", "true")
+    git(linked, "config", "--worktree", "user.email", "override@example.invalid")
+    result = subprocess.run(
+        [str(INSTALLER), "--check-directory", str(tmp_path)], env=env,
+        text=True, capture_output=True,
+    )
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [f"{repo}: installed"]
+    assert f"{linked}: Git author and committer email differs" in result.stderr
+    assert "override@example.invalid" not in result.stderr
     identity.unlink()
     for invalid in (None, "invalid@example.invalid"):
         if invalid:

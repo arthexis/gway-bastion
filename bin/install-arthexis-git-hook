@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Install or audit the local Arthexis pre-push hook."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import re
 import subprocess
 import sys
@@ -88,22 +90,27 @@ def ensure_hook(repo, check_only, expected):
                     mismatched.append(role)
             if mismatched:
                 roles = " and ".join(mismatched)
-                print(f"{repo}: Git {roles} email differs from the configured noreply identity.",
-                      file=sys.stderr)
-                return False
-        print(f"{repo}: installed")
-        return True
+                return False, f"{repo}: Git {roles} email differs from the configured noreply identity."
+        return True, f"{repo}: installed"
     if hook.exists() or hook.is_symlink():
-        print(f"{repo}: existing pre-push hook preserved", file=sys.stderr)
-        return False
+        return False, f"{repo}: existing pre-push hook preserved"
     if check_only:
-        print(f"{repo}: hook missing", file=sys.stderr)
-        return False
+        return False, f"{repo}: hook missing"
 
     hook.parent.mkdir(parents=True, exist_ok=True)
     hook.symlink_to(SHARED_HOOK)
-    print(f"{repo}: installed")
-    return True
+    return True, f"{repo}: installed"
+
+
+def check_repository(repo, *, check_only, directory, expected):
+    try:
+        if has_arthexis_remote(repo):
+            return ensure_hook(repo, check_only, expected)
+        if directory:
+            return True, None
+        return False, f"{repo}: no arthexis push remote"
+    except (OSError, subprocess.CalledProcessError) as error:
+        return False, f"{repo}: unable to check or install the hook ({type(error).__name__})"
 
 
 def main():
@@ -147,25 +154,20 @@ def main():
         subprocess.run(["git", "clone", "--", url, directory], check=True)
         repositories = [Path(directory)]
 
-    complete = True
-    matched = 0
-    for repo in repositories:
-        try:
-            if not has_arthexis_remote(repo):
-                if not args.check_directory:
-                    print(f"{repo}: no arthexis push remote", file=sys.stderr)
-                    complete = False
-                continue
-            matched += 1
-            if not ensure_hook(repo, args.check or args.check_directory is not None, expected):
-                complete = False
-        except (OSError, subprocess.CalledProcessError) as error:
-            print(f"{repo}: unable to check or install the hook ({type(error).__name__})",
-                  file=sys.stderr)
-            complete = False
-    if args.check_directory and matched == 0 and complete:
+    directory = args.check_directory is not None
+    check = partial(check_repository, check_only=args.check or directory,
+                    directory=directory, expected=expected)
+    if directory:
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            results = list(workers.map(check, repositories))
+    else:
+        results = [check(repo) for repo in repositories]
+    if directory and not any(message for _, message in results):
         parser.exit(1, "No Arthexis checkouts found in the directory.\n")
-    return 0 if complete else 1
+    for ok, message in results:
+        if message:
+            print(message, file=sys.stdout if ok else sys.stderr)
+    return 0 if all(ok for ok, _ in results) else 1
 
 
 if __name__ == "__main__":
