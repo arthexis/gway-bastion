@@ -45,12 +45,13 @@
         - bastion-ssh-session-sound
         - bastion-token-repo
         - bastion-usb-refresh
+        - arthexis-pre-push
     - name: Stage SSH session sound PAM template (not installed into PAM)
       ansible.builtin.copy:
         src: "{{ bastion_source_root }}/config/pam.d/sshd-gway-session-sound.conf"
         dest: "{{ bastion_install_root }}/releases/{{ bastion_revision }}/config/pam.d/sshd-gway-session-sound.conf"
         mode: '0644'
-    - name: Stage USB helpers (no service or mount changes)
+    - name: Stage operator commands (no service or mount changes)
       ansible.builtin.copy:
         src: "{{ bastion_source_root }}/bin/{{ item }}"
         dest: "{{ bastion_install_root }}/releases/{{ bastion_revision }}/bin/{{ item }}"
@@ -58,6 +59,9 @@
       loop:
         - usb-unlock-on
         - usb-unlock-off
+        - usb-ssh
+        - install-arthexis-git-hook
+        - check-production-routes
     - name: Write version evidence
       ansible.builtin.copy:
         dest: "{{ bastion_install_root }}/releases/{{ bastion_revision }}/REVISION"

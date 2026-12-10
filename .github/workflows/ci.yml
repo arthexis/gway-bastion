@@ -32,6 +32,11 @@ jobs:
           bash deploy.sh
           git_sha="$(git rev-parse HEAD)"
           test "$(cat "$BASTION_INSTALL_ROOT/releases/$git_sha/REVISION")" = "$git_sha"
+          for command in bin/usb-ssh bin/install-arthexis-git-hook bin/check-production-routes scripts/gway/arthexis-pre-push; do
+            staged="$BASTION_INSTALL_ROOT/releases/$git_sha/$command"
+            test -x "$staged"
+            cmp "$command" "$staged"
+          done
           initial="$(find "$BASTION_INSTALL_ROOT" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
           bash deploy.sh
           repeated="$(find "$BASTION_INSTALL_ROOT" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
