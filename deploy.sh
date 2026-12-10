@@ -15,6 +15,9 @@ esac
 [[ "$root" != "/" && "$root" != "/home" && "$root" != "/etc" && "$root" != "/usr" ]] || { echo "unsafe installation root" >&2; exit 1; }
 args=()
 if [[ "$root" == "/opt/gway-bastion" ]]; then args+=(--become); fi
-ansible-playbook -i localhost, -c local "${args[@]}" ansible/install.yml \
+source_dir="$(mktemp -d)"
+trap 'find "$source_dir" -depth -delete' EXIT
+git archive "$sha" | tar -x -C "$source_dir"
+ansible-playbook -i localhost, -c local "${args[@]}" "$source_dir/ansible/install.yml" \
   -e "bastion_install_root=$root" -e "bastion_revision=$sha"
 echo "Bastion staged at $root/releases/$sha (NOT activated)"
