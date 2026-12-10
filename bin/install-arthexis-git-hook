@@ -4,6 +4,7 @@ import argparse
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ARTHEXIS_REMOTE = re.compile(
@@ -12,6 +13,37 @@ ARTHEXIS_REMOTE = re.compile(
     re.IGNORECASE,
 )
 SHARED_HOOK = Path.home() / ".config/git/arthexis/pre-push"
+IDENTITY = SHARED_HOOK.with_name("expected-email")
+
+
+def write_atomically(path, content, mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        staged = Path(temporary.name)
+        try:
+            temporary.write(content)
+            temporary.close()
+            staged.chmod(mode)
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def bootstrap():
+    source = Path(__file__).resolve().parents[1] / "scripts/gway/arthexis-pre-push"
+    payload = source.read_bytes()
+    if IDENTITY.exists():
+        email = IDENTITY.read_text().strip()
+    else:
+        email = subprocess.check_output(
+            ["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'],
+            text=True,
+        ).strip()
+    if not re.fullmatch(r"\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com", email):
+        raise ValueError("expected a GitHub noreply email")
+    SHARED_HOOK.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not IDENTITY.exists():
+        write_atomically(IDENTITY, (email + "\n").encode(), 0o600)
+    write_atomically(SHARED_HOOK, payload, 0o755)
 
 
 def git(repo, *args):
@@ -50,11 +82,17 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="audit without installing")
     mode.add_argument("--clone", nargs=2, metavar=("URL", "DIRECTORY"))
+    mode.add_argument("--bootstrap", action="store_true", help="install the shared hook from this checkout")
     parser.add_argument("repositories", nargs="*", type=Path)
     args = parser.parse_args()
 
     if args.clone and args.repositories:
         parser.error("--clone accepts only a URL and destination directory")
+    if args.bootstrap:
+        try:
+            bootstrap()
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            parser.exit(1, "Unable to bootstrap the shared hook. Run from the Bastion checkout with authenticated gh.\n")
     if not SHARED_HOOK.is_file() or not SHARED_HOOK.stat().st_mode & 0o111:
         parser.error(f"the shared executable hook is missing at {SHARED_HOOK}")
 

@@ -27,9 +27,13 @@ that as a later import only if the source is found and can be redacted.
 
 ## Local Git identity hook
 
-On an operator workstation with the shared identity hook at
-`~/.config/git/arthexis/pre-push`, use the installer for new Arthexis checkouts
-or to check existing ones.
+On an operator workstation, run `bin/install-arthexis-git-hook --bootstrap`
+from this checkout to install the versioned hook and enable it here. On first
+setup, the installer uses the authenticated `gh` account to derive its GitHub
+noreply address. An existing configured identity is reused. The shared hook
+lives at `~/.config/git/arthexis/pre-push`.
+
+Use the installer for new Arthexis checkouts or to check existing ones.
 
 ```bash
 bin/install-arthexis-git-hook --clone https://github.com/arthexis/gway-bastion.git /path/to/checkout
