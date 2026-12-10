@@ -18,7 +18,8 @@ jobs:
           scripts=(
             deploy.sh
             scripts/gway/bastion-key-present scripts/gway/bastion-require
-            scripts/gway/bastion-remote-auth scripts/gway/bastion-token-repo
+            scripts/gway/bastion-remote-auth scripts/gway/bastion-ssh-session-sound
+            scripts/gway/bastion-token-repo
             scripts/gway/bastion-usb-refresh bin/usb-unlock-on bin/usb-unlock-off
             bin/usb-ssh bin/check-production-routes
           )
