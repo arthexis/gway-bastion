@@ -16,6 +16,11 @@ if [[ $1 == -G ]]; then
     fi
 else
     printf '%s\n' "$*" >> "$SSH_CALLS"
+    if [[ $* == *nginx.service && $(grep -c nginx.service "$SSH_CALLS") == 1 ]]; then
+        case "${FIRST_WATCHTOWER_EXIT:-0}" in
+            3|255) exit "$FIRST_WATCHTOWER_EXIT" ;;
+        esac
+    fi
     printf 'test-host\nactive\n'
 fi
 """)
@@ -38,6 +43,16 @@ esac
     assert result.returncode == 0, result.stderr
     assert result.stdout.count("  OK ") == 6
     assert "StrictHostKeyChecking=yes" in calls.read_text()
+
+    for initial_status, expected_status, attempts in (("255", 0, 2), ("3", 1, 1)):
+        calls.write_text("")
+        result = subprocess.run(
+            [str(CHECK)], env=dict(env, FIRST_WATCHTOWER_EXIT=initial_status),
+            text=True, capture_output=True,
+        )
+        assert result.returncode == expected_status, result.stderr
+        assert calls.read_text().count("nginx.service") == attempts
+        assert ("retrying after connection failure" in result.stderr) == (attempts == 2)
 
     calls.write_text("")
     env.update(CUSTOMER_HOST="unexpected.invalid", LOGIN_REDIRECT="https://unexpected.invalid/login")
